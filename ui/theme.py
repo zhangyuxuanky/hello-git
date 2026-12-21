@@ -94,7 +94,11 @@ def setup_styles(root):
                     bordercolor=BORDER)
     style.configure("Steps.Treeview.Heading", font=font(10, "bold"),
                     background="#F3F4F6", foreground=TEXT_MUTED)
-    style.map("Steps.Treeview", background=[("selected", PRIMARY_LIGHT)])
+    style.map("Steps.Treeview",
+              background=[("selected", PRIMARY_LIGHT)],
+              # 选中行（当前步骤）必须同时指定前景色，否则会沿用白色文字，
+              # 在浅蓝底上几乎看不清
+              foreground=[("selected", PRIMARY)])
 
     style.configure("Result.TLabel", background=BG_CARD, foreground=PRIMARY,
                     font=font(28, "bold"))

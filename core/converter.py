@@ -47,6 +47,8 @@ class ConversionResult:
     result_text: str
     steps: List[Step] = field(default_factory=list)
     verify_text: str = ""
+    # 反算校验是否通过（界面据此显示绿色 ✓ 或红色 ✗，不再靠文案关键词猜测）
+    verify_ok: bool = False
 
 
 def _failed(message: str, source_text: str, source_base: int, target_base: int) -> ConversionResult:
@@ -277,15 +279,16 @@ def convert(source_text: str, source_base: int, target_base: int) -> ConversionR
     )
 
     if source_base == target_base:
-        result = ConversionResult(
+        result_text = cleaned.lstrip("+")
+        return ConversionResult(
             ok=True, message="", method="同进制（无需转换）",
             source_text=cleaned, source_base=source_base, target_base=target_base,
-            decimal_value=decimal_value, result_text=cleaned.lstrip("+"),
+            decimal_value=decimal_value, result_text=result_text,
             steps=[Step(1, "同进制直出", f"{cleaned} ({source_base}进制) → {cleaned} ({target_base}进制)",
                         "源进制与目标进制相同，数值不变。")],
+            verify_text=f"同进制无需反算，结果保持为 {result_text}。",
+            verify_ok=True,  # 同进制无需反算，直接视为校验通过
         )
-        result.verify_text = f"同进制无需反算，结果保持为 {result.result_text}。"
-        return result
 
     if source_base == 10:
         method = "除基取余"
@@ -326,23 +329,26 @@ def convert(source_text: str, source_base: int, target_base: int) -> ConversionR
     diff = abs(back - value)
     tolerance = Fraction(1, target_base ** MAX_FRAC_DIGITS)
     if diff == 0:
+        verify_ok = True
         verify_text = (
             f"反算校验通过：{result_text}（{target_base} 进制）= "
             f"{_fmt(value)}（十进制）"
         )
     elif diff <= tolerance:
+        verify_ok = True
         verify_text = (
             f"反算校验通过（小数按 {MAX_FRAC_DIGITS} 位截断，误差在允许范围内）："
             f"{result_text}（{target_base} 进制）≈ {_fmt(value)}（十进制）"
         )
     else:
+        verify_ok = False
         verify_text = f"校验失败，请检查输入：反算得到 {_fmt(back)}，原值为 {_fmt(value)}"
 
     return ConversionResult(
         ok=True, message="", method=method, source_text=cleaned,
         source_base=source_base, target_base=target_base,
         decimal_value=decimal_value, result_text=result_text,
-        steps=steps, verify_text=verify_text,
+        steps=steps, verify_text=verify_text, verify_ok=verify_ok,
     )
 
 
