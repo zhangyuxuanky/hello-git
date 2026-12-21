@@ -59,7 +59,7 @@ class _DemoResult:
 
     def __init__(self, ok, message="", method="", source_text="", source_base=0,
                  target_base=0, decimal_value=0, result_text="", steps=None,
-                 verify_text=""):
+                 verify_text="", verify_ok=False):
         self.ok = ok
         self.message = message
         self.method = method
@@ -70,6 +70,21 @@ class _DemoResult:
         self.result_text = result_text
         self.steps = steps or []
         self.verify_text = verify_text
+        self.verify_ok = verify_ok
+
+
+def verify_is_ok(result) -> bool:
+    """判断一次转换的反算校验是否应显示为“通过”。
+
+    优先读取 core 返回的 verify_ok 布尔字段（同进制转换也视为通过）；
+    旧版 core 或演示适配器没有该字段时，退回到文案关键词判断。
+    """
+    flag = getattr(result, "verify_ok", None)
+    if flag is not None:
+        return bool(flag)
+    verify = getattr(result, "verify_text", "") or ""
+    return ("通过" in verify or "一致" in verify or "演示" in verify
+            or "同进制" in verify)
 
 
 def _demo_convert(source_text, source_base, target_base):
@@ -121,6 +136,7 @@ def _demo_convert(source_text, source_base, target_base):
             steps=steps,
             verify_text=f"演示模式：{out}（{BASE_LABEL.get(target_base, target_base)}）"
                         f"对应十进制 {value}",
+            verify_ok=True,
         )
     except Exception as exc:  # 兜底：任何异常都转成界面可读的提示
         return _DemoResult(False, message=f"转换失败：{exc}")
@@ -240,10 +256,11 @@ class ConverterApp:
         self.method_label.grid(row=0, column=0, sticky="e", padx=16, pady=(14, 8))
 
         self.step_table = StepTable(card)
+        # 步骤表占 row=1，横向滚动条由 StepTable 放在 row=2
         self.step_table.grid(row=1, column=0)
 
-        caption(card, "当前步骤", 2)
-        self.detail_label = detail_box(card, "尚未开始转换。", 3)
+        caption(card, "当前步骤", 3)
+        self.detail_label = detail_box(card, "尚未开始转换。", 4)
 
     def _build_result_panel(self, parent):
         card = Card(parent)
@@ -254,7 +271,8 @@ class ConverterApp:
         self.result_label = ttk.Label(card, text="—", style="Result.TLabel")
         self.result_label.grid(row=1, column=0, sticky="w", padx=16, pady=(4, 0))
         self.relation_label = ttk.Label(card, text="等待输入…",
-                                        style="SubTitle.TLabel")
+                                        style="SubTitle.TLabel",
+                                        wraplength=260, justify="left")
         self.relation_label.grid(row=2, column=0, sticky="w", padx=16, pady=(0, 12))
 
         ttk.Separator(card, orient="horizontal").grid(
@@ -318,6 +336,7 @@ class ConverterApp:
         try:
             result = self.convert_func(text, source_base, target_base)
         except Exception as exc:
+            self._clear_result(f"当前输入无效：{exc}")
             messagebox.showerror("转换失败", str(exc),
                                  parent=self.root)
             self.entry_value.focus_set()
@@ -325,8 +344,10 @@ class ConverterApp:
 
         # 用 duck typing 读取 ConversionResult（设计文档 §3.3）
         if not getattr(result, "ok", False):
-            messagebox.showerror("输入有误",
-                                 getattr(result, "message", "未知错误"),
+            message = getattr(result, "message", "未知错误")
+            # 输入非法时清空上一次的结果与步骤，避免旧结果被误当成当前结果
+            self._clear_result(f"当前输入无效：{message}")
+            messagebox.showerror("输入有误", message,
                                  parent=self.root)
             self.entry_value.focus_set()
             return
@@ -348,7 +369,7 @@ class ConverterApp:
                  f"  =  {BASE_LABEL.get(tb, tb)} {getattr(r, 'result_text', '')}")
         verify = getattr(r, "verify_text", "")
         if verify:
-            ok = "通过" in verify or "一致" in verify or "演示" in verify
+            ok = verify_is_ok(r)
             self.verify_label.config(
                 text=("✓ " if ok else "✗ ") + verify,
                 style="VerifyOK.TLabel" if ok else "VerifyFail.TLabel")
@@ -358,6 +379,24 @@ class ConverterApp:
                   f"十进制值：{getattr(r, 'decimal_value', '—')}\n"
                   f"步骤数：{self.total_steps}"))
         self.method_label.config(text=getattr(r, "method", ""))
+
+    def _clear_result(self, relation_text="等待输入…"):
+        """清空结果区、反算校验、步骤表与进度（输入非法时调用）。"""
+        self.result = None
+        self.total_steps = 0
+        self.current_step = 0
+        self.step_table.clear()
+        self.result_label.config(text="—")
+        self.relation_label.config(text=relation_text)
+        self.verify_label.config(text="", style="SubTitle.TLabel")
+        self.method_text.config(text="")
+        self.method_label.config(text="")
+        self.info_text.config(text="")
+        self.detail_label.config(text="当前输入无效，未生成转换步骤。")
+        self.progress["value"] = 0
+        self.progress_label.config(text="进度 0 / 0")
+        for btn in (self.btn_prev, self.btn_next, self.btn_play, self.btn_reset):
+            btn.config(state="disabled")
 
     def _goto_step(self, index):
         """跳转到第 index 步（1 起），更新高亮、说明、进度与按钮状态。"""
