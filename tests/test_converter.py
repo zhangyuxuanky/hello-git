@@ -168,6 +168,17 @@ class TestStepsAndContract(unittest.TestCase):
         self.assertEqual(result.steps, [])
         self.assertEqual(result.result_text, "")
 
+    def test_verify_ok_flag(self):
+        """Issue #4 回归：同进制与普通转换的 verify_ok 都应为 True。"""
+        for source, src, dst in (("1", 2, 2), ("101101", 2, 10),
+                                 ("45", 10, 2), ("2.5", 10, 2), ("1A", 16, 8)):
+            result = convert(source, src, dst)
+            self.assertTrue(result.ok, result.message)
+            self.assertTrue(result.verify_ok, result.verify_text)
+        result = convert("1", 2, 2)
+        self.assertIn("同进制", result.verify_text)
+        self.assertFalse(convert("102", 2, 10).verify_ok)
+
 
 if __name__ == "__main__":
     unittest.main()
