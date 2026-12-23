@@ -157,7 +157,7 @@ class ConverterApp:
             (convert_func, False) if convert_func else _load_converter()
         )
 
-        self.root.title("进位制转换步骤演示器 · 计算机科学导论 · 第 X 组")
+        self.root.title("进位制转换步骤演示器 · 计算机科学导论 · 002 班第 20 组")
         self.root.geometry("1180x760")
         self.root.minsize(1000, 680)
         self.root.configure(bg=theme.BG_PAGE)
@@ -187,7 +187,7 @@ class ConverterApp:
         tk.Label(bar, text="进位制转换步骤演示器", bg=theme.BG_HEADER,
                  fg="#FFFFFF", font=theme.font(16, "bold")).pack(
                      side="left", padx=(24, 0))
-        right_text = "计算机科学导论 · 第 X 组"
+        right_text = "计算机科学导论 · 002 班第 20 组"
         if self.demo_mode:
             right_text += "  ·  [演示模式：core 模块未就绪]"
         tk.Label(bar, text=right_text, bg=theme.BG_HEADER,
